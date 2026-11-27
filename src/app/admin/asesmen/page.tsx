@@ -3,10 +3,10 @@ import { Award, BookOpen, ClipboardList, History, Scale } from "lucide-react";
 import { Avatar, Card, CardBody, CardHeader, LevelBadge, LinkTabs, PageHeader, Pill, Table, Td, Th } from "@/components/ui";
 import { db } from "@/lib/db";
 import { LEVEL_RULES } from "@/lib/program";
-import { formatDate } from "@/lib/utils";
+import { formatDate, toInputDate } from "@/lib/utils";
 import { getSchoolProfile } from "@/lib/settings-server";
-import { AssessmentForm } from "./assessment-form";
-import { AppealItem, MicroTeachingForm, RegistrationReviewItem } from "./admin-asesmen-client";
+import { AssessmentForm, AssessmentRowActions } from "./assessment-form";
+import { AppealItem, MicroTeachingForm, MicroTeachingRowActions, RegistrationReviewItem } from "./admin-asesmen-client";
 import { WrittenAssessmentBank } from "./bank-soal";
 
 export const metadata: Metadata = { title: "Asesmen & Duta Inggris" };
@@ -52,6 +52,7 @@ export default async function AssessmentPage({
     getSchoolProfile(),
   ]);
 
+  const teacherOptions = teachers.map((t) => ({ id: t.id, name: t.user.name }));
   const pendingRegCount = registrations.filter((r) => r.status === "PENDING").length;
   const pendingAppealCount = appeals.filter((a) => a.status === "DIAJUKAN").length;
 
@@ -134,12 +135,13 @@ export default async function AssessmentPage({
                     <Th>Nilai Akhir</Th>
                     <Th>Hasil</Th>
                     <Th>Status Konfirmasi</Th>
+                    <Th className="text-right">Aksi</Th>
                   </tr>
                 </thead>
                 <tbody>
                   {assessments.length === 0 ? (
                     <tr>
-                      <Td colSpan={9} className="text-center text-slate-400 py-6">
+                      <Td colSpan={10} className="text-center text-slate-400 py-6">
                         Belum ada asesmen tercatat
                       </Td>
                     </tr>
@@ -184,6 +186,29 @@ export default async function AssessmentPage({
                           ) : (
                             <span className="text-xs text-slate-400">Menunggu respons</span>
                           )}
+                        </Td>
+                        <Td>
+                          <AssessmentRowActions
+                            a={{
+                              id: a.id,
+                              teacherName: a.teacher.user.name,
+                              teacherToefl: a.teacher.toeflScore,
+                              date: toInputDate(a.date),
+                              targetLevel: a.targetLevel === "NONE" ? "BRONZE" : a.targetLevel,
+                              secondExaminer: a.secondExaminer,
+                              oral: [a.oralFluency, a.oralPronunciation, a.oralGrammar, a.oralVocabulary, a.oralConfidence],
+                              sim: [a.simInstruction, a.simAdaptation, a.simConsistency, a.simClarity],
+                              writtenScore: a.writtenScore,
+                              writtenWaived: a.writtenWaived,
+                              strengths: a.strengths,
+                              improvements: a.improvements,
+                              finalScore: a.finalScore,
+                              passed: a.passed,
+                              awardedLevel: a.awardedLevel,
+                              appealCount: a.appeals.length,
+                              hasRevisedAppeal: a.appeals.some((ap) => ap.revisedScore != null),
+                            }}
+                          />
                         </Td>
                       </tr>
                     ))
@@ -243,9 +268,7 @@ export default async function AssessmentPage({
               description="Simulasi mengajar 10–15 menit di hadapan observer/EDT. Penilaian 4 aspek (@25%, skala 1–4): Pembukaan, Aktivitas Inti, CFU, Penutup."
             />
             <CardBody>
-              <MicroTeachingForm
-                teachers={teachers.map((t) => ({ id: t.id, name: t.user.name }))}
-              />
+              <MicroTeachingForm teachers={teacherOptions} />
             </CardBody>
           </Card>
 
@@ -267,12 +290,13 @@ export default async function AssessmentPage({
                     <Th>Skor Akhir</Th>
                     <Th>Status Hasil</Th>
                     <Th>Catatan</Th>
+                    <Th className="text-right">Aksi</Th>
                   </tr>
                 </thead>
                 <tbody>
                   {microTeachings.length === 0 ? (
                     <tr>
-                      <Td colSpan={8} className="text-center text-slate-400 py-6">
+                      <Td colSpan={9} className="text-center text-slate-400 py-6">
                         Belum ada simulasi micro-teaching tercatat
                       </Td>
                     </tr>
@@ -303,6 +327,24 @@ export default async function AssessmentPage({
                         </Td>
                         <Td className="text-xs text-slate-600 max-w-xs truncate">
                           {m.notes || "–"}
+                        </Td>
+                        <Td>
+                          <MicroTeachingRowActions
+                            m={{
+                              id: m.id,
+                              teacherId: m.teacherId,
+                              teacherName: m.teacher.user.name,
+                              week: m.week,
+                              date: toInputDate(m.date),
+                              focus: m.focus,
+                              opening: m.opening,
+                              delivery: m.delivery,
+                              cfu: m.cfu,
+                              closing: m.closing,
+                              notes: m.notes,
+                            }}
+                            teachers={teacherOptions}
+                          />
                         </Td>
                       </tr>
                     ))

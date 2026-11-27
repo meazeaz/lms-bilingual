@@ -1,21 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
-import {
-  Award,
-  Calendar,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  FileCheck,
-  GraduationCap,
-  Save,
-  Sparkles,
-} from "lucide-react";
+import { Fragment, startTransition, useActionState, useEffect, useState } from "react";
+import { ChevronDown, ChevronUp, Loader2, Pencil, Save, Trash2 } from "lucide-react";
 import { saveBatchStudentAssessments } from "@/actions/lms";
-import { ActionForm, SubmitButton } from "@/components/forms";
-import { Avatar, Button, Card, CardBody, Field, Input, Pill, Select } from "@/components/ui";
+import { deleteStudentAssessment, updateStudentAssessment } from "@/actions/guru-crud";
+import { ConfirmButton } from "@/components/confirm-button";
+import { ActionForm, FormMessage, SubmitButton } from "@/components/forms";
+import { Avatar, Button, Field, Input, Pill, Select, Textarea, buttonClass } from "@/components/ui";
 import {
   CURRENT_SEMESTER,
   SEMESTERS,
@@ -23,7 +14,7 @@ import {
   STUDENT_TARGET,
   cefrFromToefl,
 } from "@/lib/program";
-import { toInputDate } from "@/lib/utils";
+import { formatDate, toInputDate } from "@/lib/utils";
 
 export interface StudentAssessmentRecord {
   id: string;
@@ -141,6 +132,15 @@ export function StudentGradeForm({
   const [scores, setScores] = useState<Record<string, StudentScoreState>>(() =>
     computeScoresForType(selectedClass, defaultType, CURRENT_SEMESTER)
   );
+
+  // Data kelas berubah setelah server memuat ulang (simpan massal, edit, atau hapus nilai di riwayat):
+  // hitung ulang nilai awal & penanda "Tersimpan" tanpa mengubah kelas/jenis/semester/tanggal yang dipilih.
+  const [prevClasses, setPrevClasses] = useState(classes);
+  if (classes !== prevClasses) {
+    setPrevClasses(classes);
+    setScoresCache({});
+    setScores(computeScoresForType(classes.find((c) => c.id === selectedClassId) ?? classes[0], assessmentType, semester));
+  }
 
   const handleClassChange = (newClassId: string) => {
     setSelectedClassId(newClassId);
@@ -446,5 +446,231 @@ export function StudentGradeForm({
         </SubmitButton>
       </div>
     </ActionForm>
+  );
+}
+
+// ───────────── Riwayat nilai: edit & hapus satu catatan ─────────────
+export interface AssessmentHistoryItem {
+  id: string;
+  date: string;
+  studentName: string;
+  className: string;
+  grade: number;
+  type: string;
+  semester: string;
+  score: number;
+  cefrLevel: string;
+  listening: number | null;
+  speaking: number | null;
+  reading: number | null;
+  writing: number | null;
+  useOfEnglish: number | null;
+  notes: string | null;
+}
+
+/** Rumus estimasi CEFR yang sama dengan formulir massal & server. */
+function estimateCefr(type: string, score: number, grade: number) {
+  if (type === "TOEFL") return cefrFromToefl(score);
+  const target = STUDENT_TARGET[grade]?.endOfYear ?? "A2";
+  if (score >= 80) return target;
+  if (score >= 60) return "A2";
+  return "A1";
+}
+
+const SUBSCORES = [
+  ["listening", "Listening"],
+  ["speaking", "Speaking"],
+  ["reading", "Reading"],
+  ["writing", "Writing"],
+  ["useOfEnglish", "Use of English"],
+] as const;
+
+const PAGE_SIZE = 10;
+
+export function AssessmentHistory({ items }: { items: AssessmentHistoryItem[] }) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const visible = showAll ? items : items.slice(0, PAGE_SIZE);
+
+  if (items.length === 0) {
+    return <div className="p-8 text-center text-sm text-slate-500">Belum ada data asesmen yang tersimpan.</div>;
+  }
+
+  return (
+    <>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="border-b border-slate-100 bg-slate-50/60 font-bold uppercase tracking-wider text-slate-400">
+            <tr>
+              <th className="py-3 px-4">Tanggal</th>
+              <th className="py-3 px-4">Siswa</th>
+              <th className="py-3 px-4">Kelas</th>
+              <th className="py-3 px-4">Jenis Asesmen</th>
+              <th className="py-3 px-4 text-center">Skor</th>
+              <th className="py-3 px-4 text-center">Level CEFR</th>
+              <th className="py-3 px-4">Catatan</th>
+              <th className="py-3 px-4 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {visible.map((a) => (
+              <Fragment key={a.id}>
+                <tr className="hover:bg-slate-50/50 transition">
+                  <td className="py-3 px-4 whitespace-nowrap text-slate-600 font-semibold">{formatDate(a.date)}</td>
+                  <td className="py-3 px-4 font-bold text-ink">{a.studentName}</td>
+                  <td className="py-3 px-4 text-slate-600 font-medium">{a.className}</td>
+                  <td className="py-3 px-4">
+                    <span className="font-semibold text-slate-700">{a.type}</span> · {a.semester}
+                  </td>
+                  <td className="py-3 px-4 text-center font-black text-brand-700">{a.score}</td>
+                  <td className="py-3 px-4 text-center">
+                    <Pill tone="info">{a.cefrLevel}</Pill>
+                  </td>
+                  <td className="py-3 px-4 text-slate-500 max-w-xs truncate">{a.notes ?? "-"}</td>
+                  <td className="py-3 px-4">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(editingId === a.id ? null : a.id)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-ink transition"
+                        title="Edit nilai ini"
+                        aria-label={`Edit nilai ${a.studentName}`}
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                      <form action={deleteStudentAssessment}>
+                        <input type="hidden" name="id" value={a.id} />
+                        <ConfirmButton
+                          message={`Hapus nilai ${a.type} (${a.score}) milik ${a.studentName}? Catatan nilai ini hilang permanen dan level CEFR siswa dihitung ulang dari asesmen terbaru yang tersisa.`}
+                          className="inline-flex items-center rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
+                        >
+                          <span title="Hapus nilai ini" className="inline-flex">
+                            <Trash2 className="size-3.5" />
+                          </span>
+                          <span className="sr-only">Hapus nilai {a.studentName}</span>
+                        </ConfirmButton>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+                {editingId === a.id && (
+                  <tr>
+                    <td colSpan={8} className="bg-brand-50/30 p-4">
+                      <EditAssessmentForm key={a.id} item={a} onClose={() => setEditingId(null)} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {items.length > PAGE_SIZE && (
+        <div className="border-t border-slate-100 p-3 text-center">
+          <Button type="button" variant="ghost" size="sm" onClick={() => setShowAll(!showAll)}>
+            {showAll ? "Tampilkan lebih sedikit" : `Tampilkan semua (${items.length})`}
+            {showAll ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function EditAssessmentForm({ item, onClose }: { item: AssessmentHistoryItem; onClose: () => void }) {
+  const [state, run, pending] = useActionState(updateStudentAssessment, null);
+  const [type, setType] = useState(item.type);
+  const [score, setScore] = useState(String(item.score));
+  const err = state?.errors ?? {};
+
+  useEffect(() => {
+    if (state?.ok) onClose();
+  }, [state, onClose]);
+
+  const semesters = SEMESTERS.includes(item.semester) ? SEMESTERS : [item.semester, ...SEMESTERS];
+  const isToefl = type === "TOEFL";
+  const estimated = score === "" ? "-" : estimateCefr(type, Number(score), item.grade);
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        startTransition(() => run(fd));
+      }}
+    >
+      <input type="hidden" name="id" value={item.id} />
+      <p className="text-sm font-bold text-ink">
+        Edit nilai: {item.studentName} <span className="font-medium text-slate-500">(Kelas {item.className})</span>
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label="Tanggal Asesmen" error={err.date}>
+          <Input type="date" name="date" required defaultValue={toInputDate(item.date)} />
+        </Field>
+        <Field label="Jenis Asesmen" error={err.type}>
+          <Select name="type" value={type} onChange={(e) => setType(e.target.value)}>
+            {Object.entries(STUDENT_ASSESSMENT_TYPES).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label} ({k})
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Semester" error={err.semester}>
+          <Select name="semester" defaultValue={item.semester}>
+            {semesters.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field
+          label={isToefl ? "Skor TOEFL (310–677)" : "Nilai Asesmen (0–100)"}
+          error={err.score}
+          hint={`Estimasi CEFR: ${estimated}`}
+        >
+          <Input
+            type="number"
+            name="score"
+            required
+            step="any"
+            min={isToefl ? 310 : 0}
+            max={isToefl ? 677 : 100}
+            value={score}
+            onChange={(e) => setScore(e.target.value)}
+          />
+        </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {SUBSCORES.map(([name, label]) => (
+          <Field key={name} label={label} error={err[name]}>
+            <Select name={name} defaultValue={item[name] != null ? String(item[name]) : ""}>
+              <option value="">– (tidak dinilai)</option>
+              <option value="4">4 (Sangat Baik)</option>
+              <option value="3">3 (Baik)</option>
+              <option value="2">2 (Cukup)</option>
+              <option value="1">1 (Kurang)</option>
+            </Select>
+          </Field>
+        ))}
+      </div>
+      <Field label="Catatan Perkembangan" error={err.notes}>
+        <Textarea name="notes" rows={2} maxLength={500} defaultValue={item.notes ?? ""} className="min-h-16" />
+      </Field>
+      <p className="text-xs text-slate-500">
+        Level CEFR catatan ini dihitung ulang otomatis; level CEFR siswa mengikuti asesmen dengan tanggal terbaru.
+      </p>
+      <FormMessage state={state} />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onClose}>
+          Batal
+        </Button>
+        <button type="submit" disabled={pending} className={buttonClass("primary")}>
+          {pending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Simpan Perubahan
+        </button>
+      </div>
+    </form>
   );
 }

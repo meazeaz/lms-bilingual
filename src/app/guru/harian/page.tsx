@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { CalendarCheck, Clock, Sunrise } from "lucide-react";
-import { Card, CardBody, CardHeader, PageHeader, Pill, StatusPill, Table, Td, Th } from "@/components/ui";
+import { Card, CardBody, CardHeader, PageHeader, Pill, StatusPill } from "@/components/ui";
 import { requireTeacher } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { DAILY_SCHEDULE, ELITE_WEEK_THEMES } from "@/lib/program";
 import { cn, dayKey, formatDate, formatLongDate, toInputDate } from "@/lib/utils";
 import { getDailyPrompt } from "@/lib/elite-prompts-server";
-import { DailyLogForm } from "./daily-form";
+import { DailyLogForm, DailyLogHistory } from "./daily-form";
 
 export const metadata: Metadata = { title: "ELITE Harian" };
 
@@ -126,24 +126,25 @@ export default async function DailyPage() {
       </Card>
 
       <Card className="mt-6">
-        <CardHeader title="Riwayat laporan" />
+        <CardHeader title="Riwayat laporan" description="Laporan yang masih menunggu verifikasi atau ditolak dapat diedit atau dihapus. Laporan terverifikasi terkunci karena sudah dihitung ke poin & lencana." />
         <div className="mt-4">
-          <Table>
-            <thead><tr><Th>Tanggal</Th><Th>Mirror Morning</Th><Th>Misi Harian</Th><Th>English Zone</Th><Th>Buddy</Th><Th>% Inggris</Th><Th>Status</Th></tr></thead>
-            <tbody>
-              {logs.slice(0, 15).map((l) => (
-                <tr key={l.id}>
-                  <Td className="whitespace-nowrap font-semibold">{formatDate(l.date)}</Td>
-                  <Td>{l.mirrorMorning ? <Pill tone={l.voiceNoteOnTime ? "success" : "warning"}>{l.voiceNoteOnTime ? "Tepat waktu" : "Terkirim"}</Pill> : "–"}</Td>
-                  <Td>{l.dailyMission ? <Pill tone="success">Selesai</Pill> : "–"}</Td>
-                  <Td className="tabular-nums">{l.englishZoneMinutes ? `${l.englishZoneMinutes} mnt` : "–"}</Td>
-                  <Td>{l.buddySession ? "Ya" : "–"}</Td>
-                  <Td className="tabular-nums">{l.englishInClassPct != null ? `${l.englishInClassPct}%` : "–"}</Td>
-                  <Td><StatusPill status={l.status} /></Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <DailyLogHistory
+            logs={logs.slice(0, 15).map((l) => ({
+              id: l.id,
+              date: l.date.toISOString(),
+              status: l.status,
+              reviewNote: l.reviewNote,
+              mirrorMorning: l.mirrorMorning,
+              voiceNoteOnTime: l.voiceNoteOnTime,
+              dailyMission: l.dailyMission,
+              missionAnswer: l.missionAnswer ?? "",
+              englishZoneMinutes: l.englishZoneMinutes,
+              buddySession: l.buddySession,
+              buddyNote: l.buddyNote ?? "",
+              englishInClassPct: l.englishInClassPct ?? 30,
+              englishInClassPctRaw: l.englishInClassPct,
+            }))}
+          />
         </div>
       </Card>
     </>

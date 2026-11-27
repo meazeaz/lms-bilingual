@@ -286,7 +286,7 @@ export default async function AdminObservasiPage({
             description="Daftar seluruh observasi kelas yang telah selesai dilakukan beserta umpan balik pengamat."
           />
           <CardBody className="p-0">
-            <ObservationHistoryTable records={observations} />
+            <ObservationHistoryTable records={observations} teachers={teacherOptions} availableSubjects={subjects} />
           </CardBody>
         </Card>
       )}

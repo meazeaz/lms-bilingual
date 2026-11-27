@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Clock, FileCheck, Scale, Send, ShieldAlert, X } from "lucide-react";
+import { startTransition, useActionState, useEffect, useState } from "react";
+import { Check, Clock, FileCheck, Loader2, Pencil, Save, Scale, Send, ShieldAlert, Trash2, X } from "lucide-react";
 import { createMicroTeaching, decideAppeal, reviewRegistration } from "@/actions/lms";
-import { ActionForm, ScorePicker, SubmitButton } from "@/components/forms";
+import { deleteMicroTeaching, updateMicroTeaching } from "@/actions/asesmen-crud";
+import { ConfirmButton } from "@/components/confirm-button";
+import { ActionForm, FormMessage, ScorePicker, SubmitButton } from "@/components/forms";
 import { Button, Field, Input, LevelBadge, Pill, Select, StatusPill, Textarea } from "@/components/ui";
-import { MICRO_FOCUS } from "@/lib/program";
+import { MICRO_FOCUS, microResult } from "@/lib/program";
 import { toInputDate } from "@/lib/utils";
+import { EditModal } from "./edit-modal";
 
 // ───────────── Form Input Micro-Teaching (Bulan 4) ─────────────
 export function MicroTeachingForm({
@@ -323,6 +326,145 @@ export function AppealItem({
             />
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+// ───────────── Edit & hapus micro-teaching (riwayat) ─────────────
+export type MicroTeachingRow = {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  week: number;
+  date: string; // yyyy-mm-dd
+  focus: string;
+  opening: number;
+  delivery: number;
+  cfu: number;
+  closing: number;
+  notes: string | null;
+};
+
+function MicroTeachingEditForm({
+  m,
+  teachers,
+  onDone,
+}: {
+  m: MicroTeachingRow;
+  teachers: { id: string; name: string }[];
+  onDone: () => void;
+}) {
+  const [state, run, pending] = useActionState(updateMicroTeaching, null);
+  const [scores, setScores] = useState({ opening: m.opening, delivery: m.delivery, cfu: m.cfu, closing: m.closing });
+  const preview = Math.round(((scores.opening + scores.delivery + scores.cfu + scores.closing) / 16) * 100 * 10) / 10;
+  const previewInfo = microResult(preview);
+
+  useEffect(() => {
+    if (state?.ok) onDone();
+  }, [state, onDone]);
+
+  const set = (k: keyof typeof scores) => (v: number) => setScores((p) => ({ ...p, [k]: v }));
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        startTransition(() => run(fd));
+      }}
+    >
+      <input type="hidden" name="id" value={m.id} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="Guru">
+          <Select name="teacherId" required defaultValue={m.teacherId}>
+            {teachers.map((t) => (
+              <option key={t.id} value={t.id}>{t.name}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Minggu Pelaksanaan">
+          <Select name="week" required defaultValue={m.week}>
+            {MICRO_FOCUS.map((f) => (
+              <option key={f.week} value={f.week}>
+                Minggu {f.week}: {f.focus} ({f.minutes} mnt)
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Tanggal">
+          <Input name="date" type="date" required defaultValue={m.date} />
+        </Field>
+      </div>
+
+      <Field label="Fokus Pembelajaran">
+        <Input name="focus" required defaultValue={m.focus} />
+      </Field>
+
+      <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 space-y-3">
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Rubrik 4 Aspek Penilaian (@25% · Skor 1–4)</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ScorePicker name="opening" label="1. Pembukaan & Instruksi" defaultValue={m.opening} onChange={set("opening")} />
+          <ScorePicker name="delivery" label="2. Aktivitas Inti & Monitoring" defaultValue={m.delivery} onChange={set("delivery")} />
+          <ScorePicker name="cfu" label="3. Checking for Understanding (CFU)" defaultValue={m.cfu} onChange={set("cfu")} />
+          <ScorePicker name="closing" label="4. Penutup & Transisi" defaultValue={m.closing} onChange={set("closing")} />
+        </div>
+      </div>
+
+      <Field label="Catatan Evaluasi & Umpan Balik Observer">
+        <Textarea name="notes" rows={2} defaultValue={m.notes ?? ""} />
+      </Field>
+
+      <div className="flex flex-col gap-3 rounded-2xl bg-brand-50 p-4 ring-1 ring-brand-200 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-600">Pratinjau skor</p>
+          <p className="text-2xl font-black text-ink tabular-nums">{preview.toLocaleString("id-ID")}</p>
+          <p className="text-sm font-semibold text-slate-600">{previewInfo.label}</p>
+        </div>
+        <div className="flex gap-2">
+          <Button type="button" variant="secondary" onClick={onDone}>Batal</Button>
+          <Button type="submit" disabled={pending}>
+            {pending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Simpan perubahan
+          </Button>
+        </div>
+      </div>
+      <FormMessage state={state} />
+    </form>
+  );
+}
+
+export function MicroTeachingRowActions({ m, teachers }: { m: MicroTeachingRow; teachers: { id: string; name: string }[] }) {
+  const [editing, setEditing] = useState(false);
+  const label = `${m.teacherName} · Minggu ${m.week} (${m.date})`;
+
+  return (
+    <div className="flex items-center justify-end gap-1">
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-ink"
+        title="Edit micro-teaching"
+        aria-label={`Edit micro-teaching ${label}`}
+      >
+        <Pencil className="size-3.5" />
+      </button>
+      <form action={deleteMicroTeaching} title="Hapus micro-teaching">
+        <input type="hidden" name="id" value={m.id} />
+        <ConfirmButton
+          message={`Hapus penilaian micro-teaching ${label}?
+
+Skor sesi ini hilang dari riwayat guru dan status kelulusan micro-teaching guru dihitung dari sesi yang tersisa. Tindakan ini tidak dapat dibatalkan.`}
+          className="inline-flex rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+        >
+          <Trash2 className="size-3.5" />
+          <span className="sr-only">Hapus micro-teaching {label}</span>
+        </ConfirmButton>
+      </form>
+      {editing && (
+        <EditModal title="Edit Penilaian Micro-Teaching" subtitle={label} onClose={() => setEditing(false)}>
+          <MicroTeachingEditForm key={m.id} m={m} teachers={teachers} onDone={() => setEditing(false)} />
+        </EditModal>
       )}
     </div>
   );

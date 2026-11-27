@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { Check, CheckCircle2, ChevronRight, Eye, Sparkles, X, XCircle } from "lucide-react";
+import { startTransition, useActionState, useCallback, useEffect, useState } from "react";
+import { Check, CheckCircle2, ChevronRight, Eye, Loader2, Pencil, Sparkles, Trash2, X, XCircle } from "lucide-react";
 import { createObservation } from "@/actions/lms";
-import { ActionForm, SubmitButton } from "@/components/forms";
-import { Button, Card, CardBody, Field, Input, LevelBadge, Pill, Select, Textarea } from "@/components/ui";
+import { deleteObservation, updateObservation } from "@/actions/observasi-crud";
+import { ConfirmButton } from "@/components/confirm-button";
+import { ActionForm, FormMessage, SubmitButton } from "@/components/forms";
+import { Button, Card, CardBody, Field, Input, LevelBadge, Pill, Select, Textarea, buttonClass } from "@/components/ui";
 import { ENGLISH_PCT_BUCKETS, OBSERVATION_ITEMS, RECOMMENDATIONS, SCHOOL_SUBJECTS, type Level } from "@/lib/program";
 import { formatDate, parseJson, toInputDate } from "@/lib/utils";
 
@@ -40,29 +42,50 @@ export interface ObservationRecordItem {
   };
 }
 
-// ───────────── Form Observasi Baru ─────────────
-export function ObservationForm({
+function resolveSubjects(availableSubjects?: string[]): readonly string[] {
+  return availableSubjects && availableSubjects.length > 0 ? availableSubjects : (SCHOOL_SUBJECTS as readonly string[]);
+}
+
+/** Nilai awal isian lembar observasi (kosong untuk observasi baru, terisi untuk edit). */
+interface ObservationFieldValues {
+  teacherId: string;
+  date: string;
+  /** Kosong = ikut mata pelajaran guru terpilih. */
+  subject?: string;
+  className: string;
+  checklist: boolean[];
+  englishPctBucket: string;
+  recommendation: string;
+  strengths: string;
+  improvements: string;
+  recommendationNote: string;
+}
+
+// ───────────── Isian Lembar Observasi (dipakai form baru & edit) ─────────────
+function ObservationFields({
   teachers,
-  initialTeacherId,
-  availableSubjects,
+  subjects,
+  initial,
+  idPrefix = "",
 }: {
   teachers: TeacherOption[];
-  initialTeacherId?: string;
-  availableSubjects?: string[];
+  subjects: readonly string[];
+  initial: ObservationFieldValues;
+  idPrefix?: string;
 }) {
-  const subjects =
-    availableSubjects && availableSubjects.length > 0
-      ? availableSubjects
-      : (SCHOOL_SUBJECTS as readonly string[]);
-
-  const [selectedTeacherId, setSelectedTeacherId] = useState(initialTeacherId ?? teachers[0]?.id ?? "");
-  const [checklist, setChecklist] = useState<boolean[]>(Array(10).fill(false));
-  const [englishBucket, setEnglishBucket] = useState("20-40");
-  const [recommendation, setRecommendation] = useState("PERTAHANKAN");
+  const [selectedTeacherId, setSelectedTeacherId] = useState(initial.teacherId);
+  const [checklist, setChecklist] = useState<boolean[]>(initial.checklist);
+  const [englishBucket, setEnglishBucket] = useState(initial.englishPctBucket);
+  const [recommendation, setRecommendation] = useState(initial.recommendation);
 
   const selectedTeacher = teachers.find((t) => t.id === selectedTeacherId);
   const yesCount = checklist.filter(Boolean).length;
   const score = yesCount * 10;
+  // Saat edit, pertahankan mapel tersimpan selama guru tidak diganti.
+  const subjectDefault =
+    initial.subject && selectedTeacherId === initial.teacherId
+      ? initial.subject
+      : selectedTeacher?.subject ?? subjects[0];
 
   const toggleAspect = (index: number) => {
     setChecklist((prev) => {
@@ -77,14 +100,14 @@ export function ObservationForm({
   };
 
   return (
-    <ActionForm action={createObservation} resetOnSuccess>
+    <>
       <input type="hidden" name="checklist" value={JSON.stringify(checklist)} />
 
       {/* Grid Informasi Umum */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Guru Yang Diobservasi">
           <Select
-            id="teacherId"
+            id={`${idPrefix}teacherId`}
             name="teacherId"
             required
             value={selectedTeacherId}
@@ -100,19 +123,19 @@ export function ObservationForm({
         </Field>
 
         <Field label="Tanggal Observasi">
-          <Input id="date" name="date" type="date" required defaultValue={toInputDate(new Date())} />
+          <Input id={`${idPrefix}date`} name="date" type="date" required defaultValue={initial.date} />
         </Field>
 
         <Field label="Mata Pelajaran">
           <Select
-            id="subject"
+            id={`${idPrefix}subject`}
             name="subject"
             required
-            key={selectedTeacher?.subject}
-            defaultValue={selectedTeacher?.subject ?? subjects[0]}
+            key={subjectDefault}
+            defaultValue={subjectDefault}
           >
-            {selectedTeacher?.subject && !subjects.includes(selectedTeacher.subject) && (
-              <option value={selectedTeacher.subject}>{selectedTeacher.subject}</option>
+            {subjectDefault && !subjects.includes(subjectDefault) && (
+              <option value={subjectDefault}>{subjectDefault}</option>
             )}
             {subjects.map((s) => (
               <option key={s} value={s}>
@@ -123,7 +146,7 @@ export function ObservationForm({
         </Field>
 
         <Field label="Kelas & Rombel">
-          <Input id="className" name="className" required defaultValue="7A" placeholder="Contoh: 7A, 8B, 9C" />
+          <Input id={`${idPrefix}className`} name="className" required defaultValue={initial.className} placeholder="Contoh: 7A, 8B, 9C" />
         </Field>
       </div>
 
@@ -219,7 +242,7 @@ export function ObservationForm({
           hint="Berdasarkan pengamatan durasi & konsistensi bicara guru"
         >
           <Select
-            id="englishPctBucket"
+            id={`${idPrefix}englishPctBucket`}
             name="englishPctBucket"
             required
             value={englishBucket}
@@ -235,7 +258,7 @@ export function ObservationForm({
 
         <Field label="Rekomendasi Observer">
           <Select
-            id="recommendation"
+            id={`${idPrefix}recommendation`}
             name="recommendation"
             required
             value={recommendation}
@@ -257,9 +280,10 @@ export function ObservationForm({
           hint="Minimal 2 kekuatan / praktik baik guru yang teramati (min. 10 karakter)"
         >
           <Textarea
-            id="strengths"
+            id={`${idPrefix}strengths`}
             name="strengths"
             required
+            defaultValue={initial.strengths}
             rows={3}
             placeholder="Contoh: Guru sangat percaya diri saat opening dan instruksi games jelas dipahami siswa..."
           />
@@ -270,9 +294,10 @@ export function ObservationForm({
           hint="Maksimal 3 catatan evaluasi atau saran pengembangan (min. 10 karakter)"
         >
           <Textarea
-            id="improvements"
+            id={`${idPrefix}improvements`}
             name="improvements"
             required
+            defaultValue={initial.improvements}
             rows={3}
             placeholder="Contoh: Perlu memperbanyak variasi kalimat CFU (Checking for Understanding) dan mengurangi pengulangan terjemahan..."
           />
@@ -281,16 +306,162 @@ export function ObservationForm({
 
       <Field label="Catatan Tambahan Rekomendasi (Opsional)">
         <Input
-          id="recommendationNote"
+          id={`${idPrefix}recommendationNote`}
           name="recommendationNote"
+          defaultValue={initial.recommendationNote}
           placeholder="Contoh: Direkomendasikan mengikuti micro-teaching lanjutan pekan depan..."
         />
       </Field>
+    </>
+  );
+}
+
+// ───────────── Form Observasi Baru ─────────────
+export function ObservationForm({
+  teachers,
+  initialTeacherId,
+  availableSubjects,
+}: {
+  teachers: TeacherOption[];
+  initialTeacherId?: string;
+  availableSubjects?: string[];
+}) {
+  const subjects = resolveSubjects(availableSubjects);
+  return (
+    <ActionForm action={createObservation} resetOnSuccess>
+      <ObservationFields
+        teachers={teachers}
+        subjects={subjects}
+        initial={{
+          teacherId: initialTeacherId ?? teachers[0]?.id ?? "",
+          date: toInputDate(new Date()),
+          className: "7A",
+          checklist: Array(10).fill(false),
+          englishPctBucket: "20-40",
+          recommendation: "PERTAHANKAN",
+          strengths: "",
+          improvements: "",
+          recommendationNote: "",
+        }}
+      />
 
       <div className="flex justify-end pt-2">
         <SubmitButton>Simpan Hasil Observasi</SubmitButton>
       </div>
     </ActionForm>
+  );
+}
+
+// ───────────── Modal Edit Hasil Observasi ─────────────
+/**
+ * Dikirim manual (bukan prop action) agar isian tidak hilang saat validasi gagal
+ * (React 19 mengosongkan formulir setelah action selesai).
+ */
+export function ObservationEditModal({
+  observation,
+  teachers,
+  availableSubjects,
+  onClose,
+}: {
+  observation: ObservationRecordItem;
+  teachers: TeacherOption[];
+  availableSubjects?: string[];
+  onClose: () => void;
+}) {
+  const subjects = resolveSubjects(availableSubjects);
+  const [state, run, pending] = useActionState(updateObservation, null);
+
+  useEffect(() => {
+    if (state?.ok) onClose();
+  }, [state, onClose]);
+
+  // Guru nonaktif tidak ada di daftar pilihan; tetap tampilkan agar data lama bisa disunting.
+  const teacherOptions = teachers.some((t) => t.id === observation.teacher.id)
+    ? teachers
+    : [
+        {
+          id: observation.teacher.id,
+          name: observation.teacher.user.name,
+          subject: observation.teacher.subject,
+          level: observation.teacher.ambassadorLevel,
+        },
+        ...teachers,
+      ];
+  const checklist = parseJson<boolean[]>(observation.checklist, []).slice(0, 10).map((v) => v === true);
+  while (checklist.length < 10) checklist.push(false);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+      <div className="clay max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
+        <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+          <div>
+            <h3 className="text-lg font-black text-ink">Edit Lembar Observasi</h3>
+            <p className="text-xs text-slate-500">
+              {observation.teacher.user.name} · {formatDate(observation.date)} · Observer: {observation.observer.name}
+            </p>
+            {observation.feedbackGiven && (
+              <p className="mt-1 text-xs font-semibold text-amber-700">
+                Guru sudah menerima umpan balik ini. Bila isi penilaian diubah, guru diminta mengonfirmasi ulang.
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            title="Tutup"
+            aria-label="Tutup"
+            className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+
+        <form
+          className="mt-4 space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            startTransition(() => run(fd));
+          }}
+        >
+          <input type="hidden" name="id" value={observation.id} />
+          <ObservationFields
+            teachers={teacherOptions}
+            subjects={subjects}
+            idPrefix="edit-"
+            initial={{
+              teacherId: observation.teacher.id,
+              date: toInputDate(observation.date),
+              subject: observation.subject,
+              className: observation.className,
+              checklist,
+              englishPctBucket: observation.englishPctBucket,
+              recommendation: observation.recommendation,
+              strengths: observation.strengths,
+              improvements: observation.improvements,
+              recommendationNote: observation.recommendationNote ?? "",
+            }}
+          />
+
+          <FormMessage state={state} />
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={onClose} disabled={pending}>
+              Batal
+            </Button>
+            <Button type="submit" disabled={pending}>
+              {pending ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" /> Menyimpan…
+                </>
+              ) : (
+                "Simpan Perubahan"
+              )}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 
@@ -413,10 +584,16 @@ export function ObservationDetailModal({
 // ───────────── Riwayat Observasi List Component ─────────────
 export function ObservationHistoryTable({
   records,
+  teachers,
+  availableSubjects,
 }: {
   records: ObservationRecordItem[];
+  teachers: TeacherOption[];
+  availableSubjects?: string[];
 }) {
   const [selectedObs, setSelectedObs] = useState<ObservationRecordItem | null>(null);
+  const [editingObs, setEditingObs] = useState<ObservationRecordItem | null>(null);
+  const closeEdit = useCallback(() => setEditingObs(null), []);
 
   if (records.length === 0) {
     return (
@@ -484,13 +661,34 @@ export function ObservationHistoryTable({
                   )}
                 </td>
                 <td className="py-3 px-4 text-right">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSelectedObs(r)}
-                  >
-                    <Eye className="size-3.5" /> Detail
-                  </Button>
+                  <div className="flex items-center justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelectedObs(r)}
+                    >
+                      <Eye className="size-3.5" /> Detail
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setEditingObs(r)}
+                      title="Edit observasi"
+                      aria-label={`Edit observasi ${r.teacher.user.name} ${formatDate(r.date)}`}
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                    <form action={deleteObservation} title="Hapus observasi">
+                      <input type="hidden" name="id" value={r.id} />
+                      <ConfirmButton
+                        message={`Hapus observasi ${r.teacher.user.name} (${r.subject} ${r.className}, ${formatDate(r.date)})? Skor dan umpan balik ini akan hilang dari riwayat guru, dan hitungan target 2× observasi semester ikut berkurang. Tindakan ini tidak dapat dibatalkan.`}
+                        className={`${buttonClass("ghost", "sm")} text-rose-600 hover:bg-rose-50`}
+                      >
+                        <Trash2 className="size-3.5" />
+                        <span className="sr-only">Hapus observasi {r.teacher.user.name} {formatDate(r.date)}</span>
+                      </ConfirmButton>
+                    </form>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -502,6 +700,16 @@ export function ObservationHistoryTable({
         <ObservationDetailModal
           observation={selectedObs}
           onClose={() => setSelectedObs(null)}
+        />
+      )}
+
+      {editingObs && (
+        <ObservationEditModal
+          key={editingObs.id}
+          observation={editingObs}
+          teachers={teachers}
+          availableSubjects={availableSubjects}
+          onClose={closeEdit}
         />
       )}
     </>

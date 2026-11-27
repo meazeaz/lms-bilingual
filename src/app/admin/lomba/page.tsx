@@ -44,6 +44,7 @@ export default async function AdminLombaPage() {
 
   const entries: CompetitionEntryItem[] = rawEntries.map((e) => ({
     id: e.id,
+    competitionId: e.competitionId,
     studentId: e.studentId,
     studentName: e.student.user.name,
     className: e.student.classRoom.name,
@@ -150,6 +151,7 @@ export default async function AdminLombaPage() {
         competitions={competitions}
         entries={entries}
         students={students}
+        canDeleteCompetition
       />
     </>
   );

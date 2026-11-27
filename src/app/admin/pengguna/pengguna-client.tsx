@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   GraduationCap,
   KeyRound,
+  Pencil,
   Plus,
   Search,
   Settings,
@@ -27,6 +28,9 @@ import {
   toggleUserStatus,
 } from "@/actions/lms";
 import { ActionForm, SubmitButton } from "@/components/forms";
+import { ConfirmButton } from "@/components/confirm-button";
+import { deleteClassRoom } from "@/actions/users-crud";
+import { EditClassForm, EditUserForm } from "./edit-forms";
 import {
   Avatar,
   Button,
@@ -57,6 +61,7 @@ export interface UserListItem {
     subject: string;
     whatsapp: string | null;
     cefrLevel: string;
+    toeflScore: number | null;
     isPilot: boolean;
     assignments: Array<{
       id: string;
@@ -116,6 +121,21 @@ export function PenggunaClient({
   const [deleteTarget, setDeleteTarget] = useState<UserListItem | null>(null);
   const [openNewClass, setOpenNewClass] = useState(false);
   const [openAssignTeacher, setOpenAssignTeacher] = useState(false);
+  const [editTarget, setEditTarget] = useState<UserListItem | null>(null);
+  const [editClassTarget, setEditClassTarget] = useState<ClassRoomItem | null>(null);
+
+  const openEdit = (u: UserListItem) => {
+    setResetPasswordTarget(null);
+    setDeleteTarget(null);
+    setOpenCreateUser(false);
+    setEditTarget(u);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const openEditClass = (c: ClassRoomItem) => {
+    setOpenNewClass(false);
+    setEditClassTarget(c);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   // Filter users
   const teachers = users.filter((u) => u.role === "TEACHER");
@@ -323,6 +343,16 @@ export function PenggunaClient({
             </ActionForm>
           </CardBody>
         </Card>
+      )}
+
+      {/* Form Edit Pengguna */}
+      {editTarget && (
+        <EditUserForm key={editTarget.id} user={editTarget} classes={classes} subjects={subjects} onClose={() => setEditTarget(null)} />
+      )}
+
+      {/* Form Edit Kelas */}
+      {editClassTarget && (
+        <EditClassForm key={editClassTarget.id} classRoom={editClassTarget} onClose={() => setEditClassTarget(null)} />
       )}
 
       {/* Modal Reset Password */}
@@ -577,6 +607,15 @@ export function PenggunaClient({
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
+                          title="Edit Data"
+                          aria-label={`Edit data ${t.name}`}
+                          onClick={() => openEdit(t)}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-brand-50 hover:text-brand-600 transition"
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <button
+                          type="button"
                           title="Reset Password"
                           onClick={() => setResetPasswordTarget(t)}
                           className="rounded-lg p-1.5 text-slate-400 hover:bg-amber-50 hover:text-amber-600 transition"
@@ -681,6 +720,15 @@ export function PenggunaClient({
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
+                          title="Edit Data"
+                          aria-label={`Edit data ${s.name}`}
+                          onClick={() => openEdit(s)}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-brand-50 hover:text-brand-600 transition"
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <button
+                          type="button"
                           title="Reset Password"
                           onClick={() => setResetPasswordTarget(s)}
                           className="rounded-lg p-1.5 text-slate-400 hover:bg-amber-50 hover:text-amber-600 transition"
@@ -763,6 +811,15 @@ export function PenggunaClient({
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
+                            title="Edit Data"
+                            aria-label={`Edit data ${a.name}`}
+                            onClick={() => openEdit(a)}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-brand-50 hover:text-brand-600 transition"
+                          >
+                            <Pencil className="size-4" />
+                          </button>
+                          <button
+                            type="button"
                             title="Reset Password"
                             onClick={() => setResetPasswordTarget(a)}
                             className="rounded-lg p-1.5 text-slate-400 hover:bg-amber-50 hover:text-amber-600 transition"
@@ -815,6 +872,37 @@ export function PenggunaClient({
                   icon={Settings}
                   title={`Kelas ${c.name} (Jenjang ${c.grade})`}
                   description={`${c.studentsCount} Siswa terdaftar`}
+                  action={
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        title="Edit Kelas"
+                        aria-label={`Edit kelas ${c.name}`}
+                        onClick={() => openEditClass(c)}
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-600"
+                      >
+                        <Pencil className="size-4" />
+                      </button>
+                      {c.studentsCount > 0 ? (
+                        <span
+                          title={`Tidak bisa dihapus: masih ada ${c.studentsCount} siswa. Pindahkan siswa ke kelas lain lewat Edit.`}
+                          className="cursor-not-allowed rounded-lg p-1.5 text-slate-200"
+                        >
+                          <Trash2 className="size-4" />
+                        </span>
+                      ) : (
+                        <form action={deleteClassRoom}>
+                          <input type="hidden" name="id" value={c.id} />
+                          <ConfirmButton
+                            message={`Hapus kelas ${c.name}? Penugasan guru di kelas ini ikut terhapus.`}
+                            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="size-4" aria-label={`Hapus kelas ${c.name}`} />
+                          </ConfirmButton>
+                        </form>
+                      )}
+                    </div>
+                  }
                 />
                 <CardBody className="p-5 space-y-4">
                   {/* Wali Kelas */}

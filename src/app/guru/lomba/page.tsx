@@ -44,6 +44,7 @@ export default async function GuruLombaPage() {
 
   const entries: CompetitionEntryItem[] = rawEntries.map((e) => ({
     id: e.id,
+    competitionId: e.competitionId,
     studentId: e.studentId,
     studentName: e.student.user.name,
     className: e.student.classRoom.name,

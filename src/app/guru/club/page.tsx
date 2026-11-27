@@ -12,7 +12,7 @@ import {
 export const metadata: Metadata = { title: "Madani English Club & Peer Tutoring · Guru" };
 
 export default async function GuruClubPage() {
-  await requireTeacher();
+  const { teacher } = await requireTeacher();
 
   const [rawSessions, rawStudents] = await Promise.all([
     db.clubSession.findMany({
@@ -37,6 +37,7 @@ export default async function GuruClubPage() {
     topic: s.topic,
     activity: s.activity,
     notes: s.notes,
+    leaderId: s.leaderId,
     leaderName: s.leader ? s.leader.user.name : null,
     attendances: s.attendances.map((a) => ({
       studentId: a.studentId,
@@ -101,7 +102,7 @@ export default async function GuruClubPage() {
         />
       </div>
 
-      <ClubSessionList sessions={sessions} students={students} />
+      <ClubSessionList sessions={sessions} students={students} viewer={{ isAdmin: false, teacherId: teacher.id }} />
     </>
   );
 }

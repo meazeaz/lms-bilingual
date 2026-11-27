@@ -1,21 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import {
   Calendar,
   Check,
   CheckCircle2,
   Clock,
+  Loader2,
   MessagesSquare,
+  Pencil,
   Plus,
   Save,
   Sparkles,
   Star,
+  Trash2,
   Users,
   XCircle,
 } from "lucide-react";
 import { createClubSession, saveClubAttendance, toggleStudentAmbassador } from "@/actions/lms";
-import { ActionForm, SubmitButton } from "@/components/forms";
+import { deleteClubSession, updateClubSession } from "@/actions/club-lomba-crud";
+import { ConfirmButton } from "@/components/confirm-button";
+import { ActionForm, FormMessage, SubmitButton } from "@/components/forms";
 import { Avatar, Button, Card, CardBody, CardHeader, Field, Input, Pill, Select, Textarea } from "@/components/ui";
 import { formatDate, toInputDate } from "@/lib/utils";
 
@@ -35,6 +40,7 @@ export interface ClubSessionItem {
   topic: string;
   activity: string | null;
   notes: string | null;
+  leaderId: string | null;
   leaderName: string | null;
   attendances: Array<{
     studentId: string;
@@ -107,6 +113,82 @@ export function ClubSessionForm({ onCancel }: { onCancel?: () => void }) {
         <SubmitButton>Jadwalkan Sesi</SubmitButton>
       </div>
     </ActionForm>
+  );
+}
+
+// ───────────── Form Edit Sesi ─────────────
+const ACTIVITY_OPTIONS: Array<[string, string]> = [
+  ["Games & Conversation", "Interactive Games & Conversation"],
+  ["Storytelling", "Storytelling & Roleplay"],
+  ["English Debate", "Mini English Debate"],
+  ["Drama & Speech", "Drama & Speech Practice"],
+  ["Peer Mentoring", "1-on-1 Peer Mentoring Session"],
+];
+
+export function EditClubSessionForm({ session, onDone }: { session: ClubSessionItem; onDone: () => void }) {
+  const [state, run, pending] = useActionState(updateClubSession, null);
+  const err = state?.errors ?? {};
+
+  useEffect(() => {
+    if (state?.ok) onDone();
+  }, [state, onDone]);
+
+  const knownActivity = !session.activity || ACTIVITY_OPTIONS.some(([v]) => v === session.activity);
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        startTransition(() => run(fd));
+      }}
+    >
+      <input type="hidden" name="id" value={session.id} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="Jenis Kegiatan" error={err.type}>
+          <Select name="type" defaultValue={session.type}>
+            <option value="ENGLISH_CLUB">Madani English Club (Sabtu Pagi 08.00–09.30)</option>
+            <option value="PEER_TUTORING">Peer Tutoring Sebaya (Kamis Sore 30 Menit)</option>
+          </Select>
+        </Field>
+
+        <Field label="Tanggal Pelaksanaan" error={err.date}>
+          <Input name="date" type="date" required defaultValue={toInputDate(session.date)} />
+        </Field>
+
+        <Field label="Fokus Aktivitas Utama">
+          <Select name="activity" defaultValue={session.activity ?? ""}>
+            {!session.activity && <option value="">— Tidak ditentukan —</option>}
+            {!knownActivity && <option value={session.activity!}>{session.activity}</option>}
+            {ACTIVITY_OPTIONS.map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+
+      <Field label="Topik Pembahasan" error={err.topic}>
+        <Input name="topic" required maxLength={300} defaultValue={session.topic} />
+      </Field>
+
+      <Field label="Catatan / Rangkuman Rencana Sesi (Opsional)">
+        <Textarea name="notes" rows={2} defaultValue={session.notes ?? ""} />
+      </Field>
+
+      <FormMessage state={state} />
+
+      <div className="flex justify-end gap-2 pt-2">
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Batal
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Simpan Perubahan
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -318,12 +400,19 @@ export function AttendanceSheet({
 export function ClubSessionList({
   sessions,
   students,
+  viewer,
 }: {
   sessions: ClubSessionItem[];
   students: StudentLookupItem[];
+  /** Siapa yang melihat: admin boleh mengelola semua sesi, guru hanya sesi yang ia pimpin. */
+  viewer: { isAdmin: boolean; teacherId: string | null };
 }) {
   const [activeSessionForAttendance, setActiveSessionForAttendance] = useState<ClubSessionItem | null>(null);
   const [showNewForm, setShowNewForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const canManage = (s: ClubSessionItem) =>
+    viewer.isAdmin || (!!viewer.teacherId && s.leaderId === viewer.teacherId);
 
   return (
     <div className="space-y-6">
@@ -366,6 +455,21 @@ export function ClubSessionList({
           {sessions.map((sess) => {
             const totalPresent = sess.attendances.filter((a) => a.present).length;
             const tutors = sess.attendances.filter((a) => a.present && a.role === "TUTOR").length;
+
+            if (editingId === sess.id) {
+              return (
+                <Card key={sess.id}>
+                  <CardHeader
+                    icon={Pencil}
+                    title="Edit Sesi Club / Peer Tutoring"
+                    description="Ubah jenis, tanggal, aktivitas, topik, atau catatan sesi. Data presensi tidak berubah."
+                  />
+                  <CardBody>
+                    <EditClubSessionForm key={sess.id} session={sess} onDone={() => setEditingId(null)} />
+                  </CardBody>
+                </Card>
+              );
+            }
 
             return (
               <div
@@ -414,6 +518,30 @@ export function ClubSessionList({
                     >
                       <Users className="size-4" /> Kelola Presensi
                     </Button>
+
+                    {canManage(sess) && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          title="Edit sesi"
+                          aria-label="Edit sesi"
+                          onClick={() => setEditingId(sess.id)}
+                          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-700"
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <form action={deleteClubSession} title="Hapus sesi">
+                          <input type="hidden" name="id" value={sess.id} />
+                          <ConfirmButton
+                            message={`Hapus sesi "${sess.topic}" (${formatDate(sess.date)})?\n\nSeluruh data presensi sesi ini (${sess.attendances.length} siswa) ikut terhapus dan tidak dapat dikembalikan.`}
+                            className="flex items-center rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="size-4" aria-hidden />
+                            <span className="sr-only">Hapus sesi</span>
+                          </ConfirmButton>
+                        </form>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

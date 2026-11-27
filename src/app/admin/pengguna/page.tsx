@@ -72,6 +72,7 @@ export default async function AdminPenggunaPage() {
           subject: u.teacher.subject,
           whatsapp: u.teacher.whatsapp,
           cefrLevel: u.teacher.cefrLevel,
+          toeflScore: u.teacher.toeflScore,
           isPilot: u.teacher.isPilot,
           assignments: u.teacher.classes.map((a) => ({
             id: a.id,

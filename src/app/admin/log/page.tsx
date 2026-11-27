@@ -42,7 +42,7 @@ export default async function AuditLogPage({
 
   const where: Prisma.AuditLogWhereInput = {};
   if (cat.key === "content") {
-    where.OR = [{ action: { startsWith: "elite." } }, { action: { startsWith: "announcement." } }, { action: { startsWith: "class." } }, { action: { startsWith: "rpp." } }];
+    where.OR = [{ action: { startsWith: "elite." } }, { action: { startsWith: "announcement." } }, { action: { startsWith: "class." } }, { action: { startsWith: "rpp." } }, { action: { startsWith: "observation." } }, { action: { startsWith: "assessment." } }, { action: { startsWith: "microteaching." } }, { action: { startsWith: "club." } }, { action: { startsWith: "competition" } }, { action: { startsWith: "student_assessment." } }, { action: { startsWith: "reflection." } }, { action: { startsWith: "daily_log." } }];
   } else if (cat.prefix) {
     where.action = { startsWith: cat.prefix };
   }

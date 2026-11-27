@@ -1,24 +1,21 @@
 import type { Metadata } from "next";
-import { AlertCircle, CheckCircle2, Clock, Eye, Heart, NotebookPen, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, Eye, NotebookPen, Sparkles } from "lucide-react";
 import {
   Card,
   CardBody,
   CardHeader,
   EmptyState,
-  LevelBadge,
   LinkTabs,
   PageHeader,
-  Pill,
   StatCard,
-  StatusPill,
 } from "@/components/ui";
 import { requireTeacher } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { formatDate } from "@/lib/utils";
 import type { Level } from "@/lib/program";
 import { getSchoolSubjects } from "@/lib/settings-server";
 import {
   MyObservationCard,
+  ReflectionHistoryItem,
   SelfReflectionForm,
   type MyObservationItem,
   type TeacherReflectionItem,
@@ -171,7 +168,7 @@ export default async function GuruRefleksiPage({
             <CardHeader
               icon={Clock}
               title={`Riwayat Refleksi Mengajar Saya (${reflections.length})`}
-              description="Catatan jurnal reflektif mingguan yang telah Anda kirimkan ke Tim EDT."
+              description="Catatan jurnal reflektif mingguan yang telah Anda kirimkan ke Tim EDT. Refleksi yang masih menunggu verifikasi atau ditolak dapat diedit atau dihapus."
             />
             <CardBody className="p-0">
               {reflections.length === 0 ? (
@@ -183,54 +180,7 @@ export default async function GuruRefleksiPage({
               ) : (
                 <div className="divide-y divide-slate-100">
                   {reflections.map((r) => (
-                    <div key={r.id} className="p-5 transition hover:bg-slate-50/50">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-ink">
-                              {r.subject} · Kelas {r.className}
-                            </span>
-                            <LevelBadge level={r.targetLevel as Level} />
-                            <StatusPill status={r.status} />
-                            <Pill
-                              tone={r.achieved === "YA" ? "success" : r.achieved === "SEBAGIAN" ? "warning" : "danger"}
-                            >
-                              Target: {r.achieved === "YA" ? "Tercapai" : r.achieved === "SEBAGIAN" ? "Sebagian" : "Belum"}
-                            </Pill>
-                          </div>
-                          <p className="mt-1 text-xs text-slate-400">
-                            Tanggal Mengajar: {formatDate(r.date)} · Dikirim: {formatDate(r.createdAt)}
-                          </p>
-                        </div>
-                        {r.reviewNote && (
-                          <div className="rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-1.5 text-xs text-brand-900">
-                            <span className="font-bold">Catatan EDT: </span>
-                            <span>{r.reviewNote}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
-                        <div className="rounded-xl bg-slate-50 p-3">
-                          <p className="font-bold text-slate-500 uppercase">Kalimat Lancar</p>
-                          <p className="mt-1 font-semibold text-slate-700 whitespace-pre-wrap">{r.fluentSentences}</p>
-                        </div>
-                        {r.difficultSentences && (
-                          <div className="rounded-xl bg-slate-50 p-3">
-                            <p className="font-bold text-slate-500 uppercase">Kalimat Dirasa Sulit</p>
-                            <p className="mt-1 font-semibold text-slate-700 whitespace-pre-wrap">{r.difficultSentences}</p>
-                          </div>
-                        )}
-                        <div className="rounded-xl bg-slate-50 p-3">
-                          <p className="font-bold text-slate-500 uppercase">Hal Membanggakan</p>
-                          <p className="mt-1 font-semibold text-slate-700 whitespace-pre-wrap">{r.proudOf}</p>
-                        </div>
-                        <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2 lg:col-span-3">
-                          <p className="font-bold text-slate-500 uppercase">Perubahan Pada Sesi Berikutnya</p>
-                          <p className="mt-1 font-semibold text-slate-700 whitespace-pre-wrap">{r.nextChange}</p>
-                        </div>
-                      </div>
-                    </div>
+                    <ReflectionHistoryItem key={r.id} item={r} availableSubjects={subjects} />
                   ))}
                 </div>
               )}

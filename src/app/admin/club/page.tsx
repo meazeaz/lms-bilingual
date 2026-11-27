@@ -37,6 +37,7 @@ export default async function AdminClubPage() {
     topic: s.topic,
     activity: s.activity,
     notes: s.notes,
+    leaderId: s.leaderId,
     leaderName: s.leader ? s.leader.user.name : null,
     attendances: s.attendances.map((a) => ({
       studentId: a.studentId,
@@ -101,7 +102,7 @@ export default async function AdminClubPage() {
         />
       </div>
 
-      <ClubSessionList sessions={sessions} students={students} />
+      <ClubSessionList sessions={sessions} students={students} viewer={{ isAdmin: true, teacherId: null }} />
     </>
   );
 }

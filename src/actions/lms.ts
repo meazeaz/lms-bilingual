@@ -44,6 +44,9 @@ export async function saveDailyLog(_prev: ActionState, fd: FormData): Promise<Ac
     return failure("Centang minimal satu kegiatan sebelum mengirim laporan.");
   }
   if (data.dailyMission && !data.missionAnswer) return failure("Tulis jawaban Misi Harian dalam bahasa Inggris.");
+  // Laporan yang sudah diverifikasi Tim EDT terkunci (sudah dihitung ke poin & lencana)
+  const existingLog = await db.dailyLog.findUnique({ where: { teacherId_date: { teacherId: teacher.id, date } }, select: { status: true } });
+  if (existingLog?.status === "APPROVED") return failure("Laporan tanggal ini sudah diverifikasi Tim EDT dan tidak bisa diubah lagi.");
   await db.dailyLog.upsert({
     where: { teacherId_date: { teacherId: teacher.id, date } },
     create: { teacherId: teacher.id, date, ...data },
