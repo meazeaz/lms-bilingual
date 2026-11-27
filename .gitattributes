@@ -1,0 +1,2 @@
+# Skrip shell harus berakhiran baris LF agar bisa dijalankan bash (juga di Windows/Git Bash)
+*.sh text eol=lf
