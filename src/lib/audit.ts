@@ -51,6 +51,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "elite.prompt_delete": "Hapus naskah ELITE",
   "announcement.save": "Terbitkan pengumuman",
   "rpp.save": "Simpan RPP induk",
+  "rpp.import": "Impor RPP bawaan",
   "rpp.publish": "Ubah status terbit RPP",
   "rpp.delete": "Hapus RPP induk",
   "rpp.use": "Guru memakai RPP",

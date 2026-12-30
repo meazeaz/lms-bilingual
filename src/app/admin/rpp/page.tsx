@@ -1,22 +1,29 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BookCopy, Clock, FileText, Layers, Plus, Users } from "lucide-react";
+import { BookCopy, Clock, Download, FileText, Layers, Plus, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { groupByUnit, stepMinutes } from "@/lib/modul-ajar";
+import { gradeTabs, groupByUnit, stepMinutes, unitTitleMap } from "@/lib/modul-ajar";
 import { loadMasters } from "@/lib/modul-ajar-server";
-import { Card, EmptyState, LinkButton, PageHeader, Pill, StatCard } from "@/components/ui";
+import { missingLibraryModules } from "@/lib/modul-ajar-library";
+import { importModulLibrary } from "@/actions/modul-ajar";
+import { TeacherGuides } from "@/components/teacher-guides";
+import { Card, EmptyState, LinkButton, LinkTabs, PageHeader, Pill, StatCard, buttonClass } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Modul Ajar (RPP)" };
 
-export default async function AdminRppPage() {
+export default async function AdminRppPage({ searchParams }: { searchParams: Promise<{ tab?: string; kelas?: string }> }) {
   await requireAdmin();
-  const [masters, teacherCount, teachersUsing] = await Promise.all([
+  const { tab, kelas } = await searchParams;
+  const [masters, teacherCount, teachersUsing, missing] = await Promise.all([
     loadMasters({ includeDrafts: true }),
     db.teacher.count(),
     db.modulAjar.findMany({ where: { teacherId: { not: null } }, distinct: ["teacherId"], select: { teacherId: true } }),
+    missingLibraryModules(),
   ]);
-  const groups = groupByUnit(masters);
+  const grades = gradeTabs(masters, "/admin/rpp", kelas);
+  const groups = groupByUnit(grades.items);
+  const showBooks = tab === "buku";
   const published = masters.filter((m) => m.published).length;
   const copies = masters.reduce((a, m) => a + m.copyCount, 0);
 
@@ -30,14 +37,37 @@ export default async function AdminRppPage() {
       />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard icon={FileText} label="RPP induk" value={masters.length} hint={`${groups.length} unit`} tone="brand" />
+        <StatCard icon={FileText} label="RPP induk" value={masters.length} hint={`${groupByUnit(masters).length} unit`} tone="brand" />
         <StatCard icon={Layers} label="Terbit untuk guru" value={published} hint={`${masters.length - published} draf`} tone="mint" />
         <StatCard icon={Users} label="Guru memakai" value={`${teachersUsing.length}/${teacherCount}`} hint="Punya minimal 1 salinan" tone="gold" />
         <StatCard icon={BookCopy} label="Salinan guru" value={copies} hint="RPP yang disesuaikan guru" tone="coral" />
       </div>
 
-      {groups.length === 0 ? (
-        <EmptyState icon={FileText} title="Belum ada RPP" description="Buat RPP pertama, atau jalankan npm run db:seed-modul untuk mengimpor RPP Rise Up! Teens 1." />
+      <LinkTabs
+        tabs={[{ key: "rpp", label: "RPP induk", href: "/admin/rpp", count: masters.length }, { key: "buku", label: "Buku Guru", href: "/admin/rpp?tab=buku" }]}
+        active={showBooks ? "buku" : "rpp"}
+      />
+
+      {!showBooks && missing.length > 0 && (
+        <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
+          <div>
+            <p className="font-bold text-ink">{missing.length} RPP siap diimpor</p>
+            <p className="text-sm text-slate-500">
+              {[...new Set(missing.map((m) => `${m.book} (kelas ${m.grade})`))].join(", ")}. Langsung terbit untuk guru; RPP yang sudah ada tidak diubah.
+            </p>
+          </div>
+          <form action={importModulLibrary}>
+            <button type="submit" className={buttonClass("primary", "sm")}><Download className="size-4" /> Impor RPP</button>
+          </form>
+        </Card>
+      )}
+
+      {!showBooks && grades.tabs.length > 2 && <LinkTabs tabs={grades.tabs} active={grades.active} />}
+
+      {showBooks ? (
+        <TeacherGuides unitTitles={unitTitleMap(masters)} />
+      ) : groups.length === 0 ? (
+        <EmptyState icon={FileText} title="Belum ada RPP" description="Buat RPP pertama, atau jalankan npm run db:seed-modul untuk mengimpor RPP Rise Up! Teens." />
       ) : (
         <div className="space-y-6">
           {groups.map((g) => (

@@ -8,6 +8,7 @@ import { modulFullTitle } from "@/lib/modul-ajar";
 import { loadModul } from "@/lib/modul-ajar-server";
 import { deleteModulCopy, adoptModulAjar } from "@/actions/modul-ajar";
 import { ModulAjarDocument } from "@/components/modul-ajar-document";
+import { TeacherGuideButton } from "@/components/teacher-guides";
 import { ConfirmButton } from "@/components/confirm-button";
 import { LinkButton, PageHeader, buttonClass } from "@/components/ui";
 import { PrintButton } from "../../[id]/print-button";
@@ -45,6 +46,7 @@ export default async function GuruModulDetail({ params }: { params: Promise<{ id
           }
           actions={
             <div className="flex flex-wrap gap-2">
+              <TeacherGuideButton book={m.book} unit={m.unit} />
               {isMine ? (
                 <>
                   <LinkButton href={`/guru/rpp/modul/${m.id}/edit`} size="sm"><Pencil className="size-4" /> Edit</LinkButton>

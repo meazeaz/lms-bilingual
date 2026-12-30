@@ -92,6 +92,25 @@ export function modulFullTitle(m: Pick<ModulAjarData, "unit" | "unitTitle" | "me
   return `${head}Pertemuan ${m.meeting}: ${m.title}`;
 }
 
+/** Tab filter kelas untuk daftar RPP. `kelas` dari URL; nilai yang tidak dikenal berarti semua kelas. */
+export function gradeTabs<T extends { grade: number }>(list: T[], href: string, kelas?: string) {
+  const grades = [...new Set(list.map((m) => m.grade))].sort();
+  const active = grades.find((g) => String(g) === kelas);
+  return {
+    active: active ? String(active) : "semua",
+    items: active ? list.filter((m) => m.grade === active) : list,
+    tabs: [
+      { key: "semua", label: "Semua kelas", href, count: list.length },
+      ...grades.map((g) => ({ key: String(g), label: `Kelas ${g}`, href: `${href}?kelas=${g}`, count: list.filter((m) => m.grade === g).length })),
+    ],
+  };
+}
+
+/** Judul unit per "buku|unit", mis. untuk daftar Teacher's Guide. */
+export function unitTitleMap(list: Pick<ModulAjarData, "book" | "unit" | "unitTitle">[]) {
+  return new Map(list.flatMap((m) => (m.book && m.unit && m.unitTitle ? [[`${m.book}|${m.unit}`, m.unitTitle] as const] : [])));
+}
+
 /** Kelompokkan per buku+unit untuk tampilan perpustakaan. */
 export function groupByUnit<T extends { book: string | null; unit: number | null; unitTitle: string | null; meeting: number }>(list: T[]) {
   const map = new Map<string, { key: string; book: string | null; unit: number | null; unitTitle: string | null; items: T[] }>();

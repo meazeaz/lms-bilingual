@@ -3,31 +3,35 @@ import Link from "next/link";
 import { Archive, BookCopy, Clock, CopyPlus, FileText, Library, Pencil } from "lucide-react";
 import { requireTeacher } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { groupByUnit, modulFullTitle, stepMinutes } from "@/lib/modul-ajar";
+import { gradeTabs, groupByUnit, modulFullTitle, stepMinutes, unitTitleMap } from "@/lib/modul-ajar";
 import { loadMasters, loadTeacherCopies } from "@/lib/modul-ajar-server";
 import { adoptModulAjar } from "@/actions/modul-ajar";
 import { Card, EmptyState, LinkTabs, PageHeader, Pill, StatusPill, buttonClass } from "@/components/ui";
+import { TeacherGuides } from "@/components/teacher-guides";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Modul Ajar (RPP)" };
 
-export default async function GuruRppPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function GuruRppPage({ searchParams }: { searchParams: Promise<{ tab?: string; kelas?: string }> }) {
   const { teacher } = await requireTeacher();
-  const { tab: tabParam } = await searchParams;
+  const { tab: tabParam, kelas } = await searchParams;
   const [masters, copies, archive] = await Promise.all([
     loadMasters(),
     loadTeacherCopies(teacher.id),
     db.lessonPlan.findMany({ where: { teacherId: teacher.id }, orderBy: { date: "desc" } }),
   ]);
-  const tab = tabParam === "saya" || (tabParam === "arsip" && archive.length > 0) ? tabParam : "perpustakaan";
+  const tab = tabParam === "saya" || tabParam === "buku" || (tabParam === "arsip" && archive.length > 0) ? tabParam : "perpustakaan";
   const copyBySource = new Map<string, string>();
   for (const c of copies) if (c.sourceId && !copyBySource.has(c.sourceId)) copyBySource.set(c.sourceId, c.id);
 
   const tabs = [
     { key: "perpustakaan", label: "Perpustakaan RPP", href: "/guru/rpp", count: masters.length },
     { key: "saya", label: "RPP Saya", href: "/guru/rpp?tab=saya", count: copies.length },
+    { key: "buku", label: "Buku Guru", href: "/guru/rpp?tab=buku" },
     ...(archive.length > 0 ? [{ key: "arsip", label: "Arsip RPP lama", href: "/guru/rpp?tab=arsip", count: archive.length }] : []),
   ];
+
+  const grades = gradeTabs(masters, "/guru/rpp", kelas);
 
   return (
     <>
@@ -43,7 +47,8 @@ export default async function GuruRppPage({ searchParams }: { searchParams: Prom
           <EmptyState icon={Library} title="Belum ada RPP terbit" description="Tim EDT belum menerbitkan RPP. Silakan cek kembali nanti." />
         ) : (
           <div className="space-y-6">
-            {groupByUnit(masters).map((g) => (
+            {grades.tabs.length > 2 && <LinkTabs tabs={grades.tabs} active={grades.active} />}
+            {groupByUnit(grades.items).map((g) => (
               <section key={g.key}>
                 <h2 className="mb-3 flex flex-wrap items-baseline gap-2 font-[family-name:var(--font-display)] text-lg font-semibold text-ink">
                   {g.unit ? `Unit ${g.unit}` : "Lainnya"}
@@ -82,6 +87,8 @@ export default async function GuruRppPage({ searchParams }: { searchParams: Prom
             ))}
           </div>
         ))}
+
+      {tab === "buku" && <TeacherGuides unitTitles={unitTitleMap(masters)} />}
 
       {tab === "saya" &&
         (copies.length === 0 ? (

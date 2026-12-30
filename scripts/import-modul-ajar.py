@@ -1,9 +1,12 @@
 """
-Mengubah RPP (Modul Ajar) Rise Up! Teens 1 dalam format .docx menjadi JSON untuk seed LMS.
+Mengubah RPP (Modul Ajar) Rise Up! Teens dalam format .docx menjadi JSON untuk seed LMS.
 
 Pemakaian:
   python scripts/import-modul-ajar.py "materi2/Rise Up! Teens - Student Book 1-CTM"
-Hasil: prisma/data/modul-ajar-rise-up-1/unit-{U}-p{P}.json
+  python scripts/import-modul-ajar.py "materi2/kelas 8/Rise_Up_Teens - Student Book 2-CTM"
+  python scripts/import-modul-ajar.py "materi2/kelas 9/Rise Up! Teens - Student Book 3-CTM"
+Nomor buku dibaca dari nama folder ("Student Book N"); buku 1 = kelas 7, buku 2 = kelas 8, dst.
+Hasil: prisma/data/modul-ajar-rise-up-{N}/unit-{U}-p{P}.json
 Butuh: pip install python-docx
 """
 import json
@@ -14,8 +17,10 @@ from pathlib import Path
 import docx
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "prisma" / "data" / "modul-ajar-rise-up-1"
 FOCUS_MEETING = {"vocabulary & language": 1, "listening & reading": 2, "speaking & writing": 3}
+
+# Salah ketik judul unit di dokumen asli pertemuan 1
+TITLE_FIX = {"Festive Dishes and Culinary Delight": "Festive Dishes and Culinary Delights"}
 
 REFLECTION_STUDENT = [
     "Apa hal baru yang kamu pelajari hari ini?",
@@ -71,7 +76,7 @@ def section_after(rows, heading_pattern):
     return []
 
 
-def parse(path: Path):
+def parse(path: Path, level: int):
     d = docx.Document(str(path))
     unit = int(re.search(r"Unit (\d+)", path.parent.name).group(1))
     focus_raw = re.split(r"Unit \d+\s*-\s*", path.stem)[-1].strip()
@@ -85,6 +90,9 @@ def parse(path: Path):
     duration = next((v for v in identity_values if re.match(r"^\d+\s*x\s*\d+", v)), "2 x 40")
     if "menit" not in duration:
         duration = duration + " menit"
+
+    # Mis. "VIII (Delapan) / I (Ganjil)"
+    semester = next((s.group(1) for v in identity_values if (s := re.search(r"/\s*(I{1,2}\s*\((?:Ganjil|Genap)\))", v))), "I (Ganjil)")
 
     steps = []
     for r in list(d.tables[1].rows)[2:]:
@@ -106,15 +114,15 @@ def parse(path: Path):
     attachments = section_after(t3, r"LEMBAR KERJA PESERTA DIDIK")
 
     return {
-        "book": "Rise Up! Teens 1",
+        "book": f"Rise Up! Teens {level}",
         "unit": unit,
-        "unitTitle": unit_title,
+        "unitTitle": TITLE_FIX.get(unit_title, unit_title),
         "meeting": meeting,
         "title": focus_raw.replace("&", "&").title().replace("And", "&"),
         "subject": "Bahasa Inggris",
         "phase": "D",
-        "grade": 7,
-        "semester": "I (Ganjil)",
+        "grade": 6 + level,
+        "semester": semester,
         "duration": duration,
         "year": "2026",
         "prerequisites": " ".join(section_after(t1, r"KOMPETENSI AWAL")),
@@ -133,15 +141,22 @@ def parse(path: Path):
 
 def main():
     src = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "materi2" / "Rise Up! Teens - Student Book 1-CTM")
-    OUT.mkdir(parents=True, exist_ok=True)
-    files = sorted(src.glob("Unit */*.docx"))
-    for f in files:
-        data = parse(f)
+    book = re.search(r"Student Book (\d)", src.name)
+    if not book:
+        sys.exit(f'Nama folder harus memuat "Student Book N": {src}')
+    level = int(book.group(1))
+    out = ROOT / "prisma" / "data" / f"modul-ajar-rise-up-{level}"
+    out.mkdir(parents=True, exist_ok=True)
+    modules = sorted((parse(f, level) for f in src.glob("Unit */*.docx")), key=lambda m: (m["unit"], m["meeting"]))
+    unit_titles = {}
+    for data in modules:
+        # Penulisan judul unit kadang berbeda antar file; pakai judul dari pertemuan pertama
+        data["unitTitle"] = unit_titles.setdefault(data["unit"], data["unitTitle"])
         name = f"unit-{data['unit']:02d}-p{data['meeting']}.json"
-        (OUT / name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        (out / name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         total = sum(s["minutes"] for s in data["steps"])
         print(f"{name}: {data['unitTitle']} · {data['title']} · {len(data['steps'])} langkah · {total} menit · tujuan {len(data['objectives'])}")
-    print(f"{len(files)} modul ajar ditulis ke {OUT}")
+    print(f"{len(modules)} modul ajar ditulis ke {out}")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { requireAdmin, requireTeacher } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { failure, type ActionState } from "@/lib/action-state";
+import { importLibraryModules } from "@/lib/modul-ajar-library";
 import { getSchoolProfile } from "@/lib/settings-server";
 
 const StepSchema = z.object({
@@ -106,6 +107,14 @@ export async function saveModulMaster(_prev: ActionState, fd: FormData): Promise
   await logAudit("rpp.save", { actorId: admin.id, target: String(data.title), detail: id ? "Perbarui" : "Buat baru" });
   revalidateRpp();
   redirect(`/admin/rpp/${savedId}`);
+}
+
+/** Menambahkan RPP bawaan aplikasi yang belum ada di database. */
+export async function importModulLibrary() {
+  const admin = await requireAdmin();
+  const added = await importLibraryModules();
+  if (added > 0) await logAudit("rpp.import", { actorId: admin.id, target: "Perpustakaan RPP", detail: `${added} RPP ditambahkan` });
+  revalidateRpp();
 }
 
 export async function toggleModulPublish(fd: FormData) {

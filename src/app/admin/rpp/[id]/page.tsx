@@ -7,6 +7,7 @@ import { modulFullTitle } from "@/lib/modul-ajar";
 import { loadModul } from "@/lib/modul-ajar-server";
 import { deleteModulMaster, toggleModulPublish } from "@/actions/modul-ajar";
 import { ModulAjarDocument } from "@/components/modul-ajar-document";
+import { TeacherGuideButton } from "@/components/teacher-guides";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Card, CardBody, CardHeader, LinkButton, PageHeader, Pill, buttonClass } from "@/components/ui";
 import { PrintButton } from "@/app/guru/rpp/[id]/print-button";
@@ -36,6 +37,7 @@ export default async function AdminRppDetail({ params }: { params: Promise<{ id:
           description={`Terakhir diperbarui ${formatDateTime(m.updatedAt)}`}
           actions={
             <div className="flex flex-wrap gap-2">
+              <TeacherGuideButton book={m.book} unit={m.unit} />
               <LinkButton href={`/admin/rpp/${m.id}/edit`} variant="secondary" size="sm"><Pencil className="size-4" /> Edit</LinkButton>
               <form action={toggleModulPublish}>
                 <input type="hidden" name="id" value={m.id} />
