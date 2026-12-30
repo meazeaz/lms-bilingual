@@ -150,10 +150,11 @@ def tulis(folder, nama, isi):
 
 def unggah(file, folder):
     batas = uuid.uuid4().hex
-    kepala = (f'--{batas}\r\nContent-Disposition: form-data; name="dir"\r\n\r\n{HOME}/{folder}\r\n'
-              f'--{batas}\r\nContent-Disposition: form-data; name="file-1"; filename="{file.name}"\r\n'
-              "Content-Type: application/gzip\r\n\r\n").encode()
-    body = kepala + file.read_bytes() + f"\r\n--{batas}--\r\n".encode()
+    # "dir" ditaruh sesudah file: bila file di urutan terakhir, cPanel kadang ikut menulis penanda akhir (38 byte) ke file
+    kepala = (f'--{batas}\r\nContent-Disposition: form-data; name="file-1"; filename="{file.name}"\r\n'
+              "Content-Type: application/octet-stream\r\n\r\n").encode()
+    ekor = f'\r\n--{batas}\r\nContent-Disposition: form-data; name="dir"\r\n\r\n{HOME}/{folder}\r\n--{batas}--\r\n'.encode()
+    body = kepala + file.read_bytes() + ekor
     for ke in range(1, 4):
         try:
             r = minta("/execute/Fileman/upload_files", body=body, tipe=f"multipart/form-data; boundary={batas}", timeout=600)
@@ -206,6 +207,11 @@ def biner_linux():
     if data[:4] != b"\x7fELF":
         raise Gagal("Biner better-sqlite3 yang diunduh bukan biner Linux")
     return data
+
+
+def isi_server():
+    """server.js hasil build, diawali perbaikan khusus cPanel."""
+    return (ROOT / "scripts" / "cpanel-loopback.cjs").read_bytes() + b"\n" + (STANDALONE / "server.js").read_bytes()
 
 
 def adalah_link(p):
@@ -271,7 +277,7 @@ def susun_paket(tujuan):
         if not tautan:
             raise Gagal("Rujukan modul Turbopack tidak ditemukan di hasil build")
 
-        entri("server.js", isi=(STANDALONE / "server.js").read_bytes())
+        entri("server.js", isi=isi_server())
         entri("package.json", isi=(STANDALONE / "package.json").read_bytes())
         entri(".package-lock.sha", isi=hashlib.sha256((ROOT / "package-lock.json").read_bytes()).hexdigest().encode())
         entri(".schema.sha", isi=sidik_skema().encode())
