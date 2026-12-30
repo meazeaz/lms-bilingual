@@ -51,8 +51,13 @@ export function parseSourceSlug(slug: string): { kind: SourceKind; unit: number;
   return m && book ? { kind: m[1] as SourceKind, unit: Number(m[3]), level: book.level } : null;
 }
 
+/** Halaman pembuka PDF (bukan alamat berkasnya; lihat api/sumber). */
+export function sourceViewerHref(kind: SourceKind, unit: number, level: BookLevel = 1) {
+  return `/buku/${sourceSlug(kind, unit, level)}`;
+}
+
 /** Tautan Teacher's Guide bila berkasnya ada di server. */
 export function teacherGuideHref(unit: number, level: BookLevel) {
   const file = sourcePath("tg", unit, level);
-  return file && existsSync(file) ? `/api/sumber/${sourceSlug("tg", unit, level)}` : null;
+  return file && existsSync(file) ? sourceViewerHref("tg", unit, level) : null;
 }

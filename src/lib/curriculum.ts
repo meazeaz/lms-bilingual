@@ -18,6 +18,10 @@ export function bookByTitle(title: string | null | undefined) {
   return BOOKS.find((b) => b.title === title) ?? null;
 }
 
+export function bookByLevel(level: BookLevel) {
+  return BOOKS.find((b) => b.level === level)!;
+}
+
 /** Nomor unit dari judul "Unit 3 · …" (null bila bukan materi inti). */
 export function unitNumber(title: string): number | null {
   const m = /^Unit\s+(\d+)\b/i.exec(title);

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { FileKey2, FileQuestion, FileText, Lock } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui";
 import { CORE_BOOK, isCoreMaterial, unitNumber } from "@/lib/curriculum";
-import { SOURCE_LABEL, sourcePath, type SourceKind } from "@/lib/curriculum-sources";
+import { SOURCE_LABEL, sourcePath, sourceViewerHref, type SourceKind } from "@/lib/curriculum-sources";
 
 const ITEMS: { kind: SourceKind; icon: typeof FileText; desc: string }[] = [
   { kind: "tg", icon: FileText, desc: "Langkah mengajar, naskah audio, dan kunci latihan buku" },
@@ -24,7 +24,7 @@ export function CoreSourcesCard({ material }: { material: { category: string; ti
           return available ? (
             <a
               key={kind}
-              href={`/api/sumber/${kind}-${unit}`}
+              href={sourceViewerHref(kind, unit)}
               target="_blank"
               rel="noopener"
               className="flex items-start gap-3 rounded-2xl p-2.5 ring-1 ring-slate-200 transition hover:bg-brand-50/60 hover:ring-brand-200"
